@@ -22,6 +22,7 @@
   POST /api/reset/confirm  token, password       -> {"ok":true} or {"ok":false,"error":...}
   POST /api/login      name, password            -> {"ok":true,"token":...}   (and marks your IP as logged in)
   POST /api/login      name, token               -> {"ok":true,"token":...}   (remembered login)
+                                                  a failed token login returns {"ok":false,"error":""} (empty error = login expired)
   GET  /api/games                                -> [{"name","status":"open|playing|full","password"}] (public, no IPs)
   GET  /api/recent                               -> [{"name","password","ended"}] games that were played in the last 30 days
 
@@ -198,6 +199,10 @@ def login():
     who = accounts.check_password(name, field("password")) if field("password") \
         else accounts.check_token(name, field("token"))
     if not who:
+        if not field("password"):
+            # Token login failed (expired, unknown or after a reset): empty error, so the
+            # client can show its own "Login expired. Please log in again." text.
+            return jsonify(ok=False, error=""), 401
         return jsonify(ok=False, error="Wrong name or password."), 401
     ip_logins[ip] = (who[1].lower(), time.time() + LOGIN_TTL)
     token = accounts.new_token(who[0]) if field("password") else field("token")
