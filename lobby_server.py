@@ -130,10 +130,17 @@ class Lobby(asyncio.DatagramProtocol):
         # Sent by the host from its GAME socket -> addr is the host's public game endpoint.
         _, lid, sid, pid, flags, sname = struct.unpack_from("<I16s16sII64s", d, 0)
         s = self.sessions.get(sid)
-        if s and s.login_id == lid:
+        if not s:
+            return
+        if s.login_id == lid:
             print(f"[lobby] session status from {addr} flags={flags}", flush=True)
             s.addr, s.flags, s.seen = addr, flags, time.time()
             s.name = cstr(sname) or s.name
+        elif self.ok_login(lid):
+            # Any other logged-in player who knows the session id may report that the game
+            # is still in progress (the host may have left). This only keeps the session
+            # alive: address, flags and name stay under the control of the host.
+            s.seen = time.time()
 
     def on_ping(self, d, addr):
         # Host keeps its NAT mapping to us alive via the monitor socket.
